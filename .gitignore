@@ -1,0 +1,49 @@
+# Experiment result directories
+exp_cp_htl/
+exp_cp_parallel/
+exp_mc_htl/
+exp_mc_parallel/
+exp_pen_htl/
+exp_pen_parallel/
+exp_htl_2.0/
+
+# Experiment statistics CSV files
+exp_cp_htl_stats.csv
+exp_cp_parallel_stats.csv
+exp_mc_htl_stats.csv
+exp_mc_parallel_stats.csv
+exp_pen_htl_stats.csv
+exp_pen_parallel_stats.csv
+
+# Plot outputs
+plots/
+
+# Action outputs
+actions/
+
+# Random testing outputs
+random_testing/
+
+# Build artifacts
+target/
+*.exe
+
+# Test outputs
+bidir_test.txt
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# IDE/Editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS files
+.DS_Store
+Thumbs.db
