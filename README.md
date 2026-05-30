@@ -1,179 +1,189 @@
-# Broccoli 🥦
+# Broccoli: Two-Sided Pruning and Parallel Exploration
 
 <p align="center">
-  <img src="broccoli-3d.png" width="200px" alt="Broccoli Logo"/>
+  <img src="broccoli-3d.png" width="200px" alt="Broccoli logo"/>
 </p>
 
-**Decision-Tree Policy Synthesis for Black-Box Systems via Search**
+This repository is a derivative project based on the original Broccoli implementation for
+_In Search of Trees: Decision-Tree Policy Synthesis for Black-Box Systems via Search_ by
+Emir Demirovic, Christian Schilling, and Anna Lukina.
 
-This repository contains code for the paper _In Search of Trees: Decision-Tree Policy Synthesis for Black-Box Systems via Search_ by Emir Demirović, Christian Schilling, and Anna Lukina, with **extended functionality** for advanced enumeration strategies.
+The extension explored here adds high-to-low threshold enumeration and bidirectional
+parallel exploration for decision-tree policy synthesis in deterministic black-box control
+environments. The work was developed for the seminar _Formal Methods for Learned Systems_
+and is described in the accompanying project report.
 
----
+## Project Report
 
-## 📋 Table of Contents
+The report is available at
+[`Formal_Methods_for_Learned_Systems_report.pdf`](Formal_Methods_for_Learned_Systems_report.pdf).
+It gives the motivation, method, and experimental discussion for the two-sided pruning and
+parallel exploration extension.
 
-- [Features](#-features)
-- [Installation](#-installation)
-- [New Functionality](#-new-functionality)
-  - [HTL (High-to-Low) Mode](#htl-high-to-low-mode)
-  - [Parallel Bidirectional Mode](#parallel-bidirectional-mode)
-- [Usage](#-usage)
-- [Experiments](#-experiments)
-- [Analysis Tools](#-analysis-tools)
-- [Contributors](#-contributors)
+## What Changed From The Original Broccoli Code
 
----
+- Added `high-to-low` enumeration, which explores discretized predicate thresholds from
+  the upper end of each feature range.
+- Added `alternating` enumeration, which switches between low-to-high and high-to-low
+  search directions.
+- Added `parallel` bidirectional enumeration, which evaluates low-to-high and high-to-low
+  candidates together and shares pruning information.
+- Added analysis support for parallel experiment outputs in
+  [`analyze_parallel_experiments.py`](analyze_parallel_experiments.py).
+- Added experiment scripts for high-to-low and parallel predicate-scaling experiments.
 
-## ✨ Features
+The original low-to-high enumeration remains the default behavior.
 
-- **Multiple Enumeration Strategies**: Choose from low-to-high (LTH), high-to-low (HTL), alternating, or parallel bidirectional search
-- **Threshold Reasoning**: Intelligent threshold optimization that reduces search space
-- **Parallel Processing**: Utilize multiple cores with synchronized bidirectional search
-- **Three Classic Control Benchmarks**: Mountain Car, Cart-Pole, and Pendulum environments from [Gymnasium](https://gymnasium.farama.org/environments/classic_control/)
-- **Comprehensive Analysis Scripts**: Automated experiment analysis and CSV export
+## New Functionality
 
----
+This version of Broccoli extends the original implementation with two main enumeration modes:
+high-to-low threshold enumeration and parallel bidirectional search. It also includes an
+`alternating` mode for switching between the two threshold directions during sequential
+enumeration.
 
-## 🚀 Installation
+### HTL (High-To-Low) Mode
 
-This codebase is written in **Rust 1.77.0** (or later).
+**What is it?**
 
-1. **Install Rust** following [the official guide](https://doc.rust-lang.org/book/ch01-01-installation.html)
-
-2. **Build the project:**
-   ```bash
-   cargo build --release
-   ```
-
-3. **Run your first experiment:**
-   ```bash
-   cargo run --release -- --env mc --depth 2 --num-iters 1000
-   ```
-
----
-
-## 🆕 New Functionality
-
-This version of Broccoli extends the original implementation with two powerful enumeration modes:
-
-### HTL (High-to-Low) Mode
-
-**What is it?**  
-HTL mode explores the threshold space in reverse order, starting from the **maximum** possible threshold values and working toward the **minimum**. This is the complement to the original LTH (Low-to-High) approach.
+HTL mode explores the threshold space in reverse order, starting from the maximum possible
+threshold values and working toward the minimum. This is the complement to the original LTH
+(low-to-high) approach.
 
 **When to use it?**
-- When you suspect optimal thresholds lie in the upper range of feature values
-- For problems where maximization benefits from testing extreme values first
-- To compare against LTH results and verify solution quality
+
+- When you suspect good thresholds lie in the upper range of feature values
+- For problems where it is useful to test the opposite end of the threshold space first
+- To compare against LTH results and check whether enumeration direction affects search effort
 
 **How it works:**
-```
-Traditional LTH:  [-1.0] → [-0.5] → [0.0] → [0.5] → [1.0]  (min to max)
-HTL Mode:         [1.0] → [0.5] → [0.0] → [-0.5] → [-1.0]  (max to min)
+
+```text
+Traditional LTH:  [-1.0] -> [-0.5] -> [0.0] -> [0.5] -> [1.0]  (min to max)
+HTL Mode:         [1.0] -> [0.5] -> [0.0] -> [-0.5] -> [-1.0]  (max to min)
 ```
 
-**Key Features:**
-- ✅ Maintains the same threshold reasoning optimizations as LTH
-- ✅ Explores the solution space from a different direction
-- ✅ Can find different (but equally valid) optimal solutions
-- ✅ Useful for sensitivity analysis and robustness testing
+**Key features:**
+
+- Maintains the same threshold-reasoning optimizations as LTH
+- Explores the solution space from the opposite direction
+- Can find different but equally valid optimal solutions
+- Useful for sensitivity analysis and robustness checks
 
 **Usage:**
+
 ```bash
 # Run with HTL enumeration
-cargo run --release -- --env mc --depth 2 --enum-direction high-to-low
+cargo run --release -- --env mc --depth 2 --num-nodes 7 --num-iters 1000 --enum-direction high-to-low
 
 # Shorthand
-cargo run --release -- --env mc --depth 2 --enum-direction htl
+cargo run --release -- --env mc --depth 2 --num-nodes 7 --num-iters 1000 --enum-direction htl
 ```
 
-**Example Results:**
-```
+**Example output shape:**
+
+```text
 Environment: MountainCar
 Depth: 1
 Mode: HTL
 Trees Evaluated: 14
 Best Score: 165.00
-Thresholds: [0.3, 0.01]  (starting from high values)
+Thresholds: [0.3, 0.01]
 ```
 
----
+### Alternating Mode
+
+**What is it?**
+
+Alternating mode keeps the search sequential but switches between low-to-high and high-to-low
+directions across successive candidates. It is a smaller extension than the parallel worker,
+but it makes it possible to compare both directions inside a single run.
+
+**Usage:**
+
+```bash
+cargo run --release -- --env mc --depth 2 --num-nodes 7 --num-iters 1000 --enum-direction alternating
+
+# Shorthand
+cargo run --release -- --env mc --depth 2 --num-nodes 7 --num-iters 1000 --enum-direction alt
+```
 
 ### Parallel Bidirectional Mode
 
-**What is it?**  
-Parallel mode runs **both LTH and HTL simultaneously** on separate CPU cores, with intelligent communication and bounds sharing between the two search directions.
+**What is it?**
+
+Parallel mode runs both LTH and HTL search simultaneously, with communication and bounds
+sharing between the two search directions.
 
 **Architecture:**
 
-```
-┌─────────────────────────────────────────────┐
-│     Bidirectional Enumerator                │
-│                                             │
-│  ┌──────────────┐      ┌──────────────┐   │
-│  │  LTH Worker  │      │  HTL Worker  │   │
-│  │  (min→max)   │◄────►│  (max→min)   │   │
-│  └──────────────┘      └──────────────┘   │
-│         │                      │           │
-│         └──── Shared Bounds ───┘           │
-│         └──── Best Scores ─────┘           │
-└─────────────────────────────────────────────┘
+```text
+Bidirectional Enumerator
+
+  LTH worker (min -> max)  <->  HTL worker (max -> min)
+             \                    /
+              \                  /
+               shared bounds and best scores
 ```
 
 **How it works:**
 
-1. **Synchronized Tree Pairs**: Both workers generate identical tree structures but with different threshold directions
-2. **Parallel Evaluation**: Uses `rayon::join` to evaluate both trees simultaneously on different cores
-3. **Bounds Narrowing**: When LTH finds a minimum threshold, it narrows HTL's lower bound (and vice versa)
-4. **Natural Convergence**: Workers converge toward the middle of the search space and stop when bounds meet
+1. **Synchronized tree pairs:** Both workers generate matching tree structures but enumerate
+   thresholds in different directions.
+2. **Parallel evaluation:** The implementation uses `rayon::join` to evaluate both trees
+   in parallel.
+3. **Bounds narrowing:** When one direction finds useful threshold information, it can
+   tighten the range explored by the other direction.
+4. **Natural convergence:** The two directions move toward each other and stop once their
+   remaining ranges are exhausted.
 
-**Bounds Narrowing Example:**
+**Bounds narrowing example:**
 
-```
+```text
 Feature 0 (Position: range [-1.2, 0.6])
 
-Initial State:
-  LTH range: [increment 1, increment 10]  → explores -1.2, -1.0, -0.8...
-  HTL range: [increment 1, increment 10]  → explores 0.6, 0.4, 0.2...
+Initial state:
+  LTH range: [increment 1, increment 10]  -> explores -1.2, -1.0, -0.8...
+  HTL range: [increment 1, increment 10]  -> explores 0.6, 0.4, 0.2...
 
-After LTH finds min threshold at -0.6 (increment 3):
-  LTH range: [increment 1, increment 10]  (unchanged)
-  HTL range: [increment 3, increment 10]  (lower bound raised! ↑)
-  ➜ HTL won't waste time testing increments 1-2
+After LTH finds a useful lower threshold at -0.6 (increment 3):
+  LTH range: [increment 1, increment 10]
+  HTL range: [increment 3, increment 10]
+  HTL no longer needs to test increments 1-2.
 
-After HTL finds max threshold at 0.2 (increment 8):
-  LTH range: [increment 1, increment 8]   (upper bound lowered! ↓)
-  HTL range: [increment 3, increment 10]  (unchanged)
-  ➜ LTH won't waste time testing increments 9-10
-
-Convergence:
-  When ranges overlap/meet → both workers exhausted → DONE
+After HTL finds a useful upper threshold at 0.2 (increment 8):
+  LTH range: [increment 1, increment 8]
+  HTL range: [increment 3, increment 10]
+  LTH no longer needs to test increments 9-10.
 ```
 
-**Performance Characteristics:**
+**Performance characteristics:**
 
-✅ **Best for:**
-- Large search spaces (depth ≥ 3)
-- Problems with many features/predicates
-- Multi-core systems (2+ cores)
-- Problems where enumeration time >> evaluation time
+Best for:
 
-⚠️ **Not optimal for:**
-- Small problems (overhead > benefit)
+- Larger search spaces, especially depth 3 and above
+- Problems with many predicates or fine threshold granularities
+- Multi-core systems
+- Cases where enumeration and evaluation dominate overhead
+
+Less useful for:
+
+- Very small search spaces
 - Single-core systems
-- Very fast evaluations (< 1ms per tree)
+- Very fast evaluations where synchronization overhead dominates
 
 **Usage:**
+
 ```bash
 # Run with parallel bidirectional search
-cargo run --release -- --env mc --depth 3 --enum-direction parallel
+cargo run --release -- --env mc --depth 3 --num-nodes 7 --num-iters 10000 --enum-direction parallel
 
 # Shorthand
-cargo run --release -- --env mc --depth 3 --enum-direction par
+cargo run --release -- --env mc --depth 3 --num-nodes 7 --num-iters 10000 --enum-direction par
 ```
 
-**Example Results:**
-```
+**Example output shape:**
+
+```text
 Environment: MountainCar
 Depth: 1
 Mode: Parallel Bidirectional
@@ -182,283 +192,192 @@ Tree Pairs Evaluated: 9
   HTL Trees: 9
 Total Trees: 18
 Best Score: 165.00
-Convergence: Bounds met at increment 3 (47% reduction vs sequential)
 ```
 
-**Implementation Highlights:**
+**Implementation highlights:**
 
 1. **BidirectionalEnumerator** (`src/broccoli/trees/bidirectional_enumerator.rs`)
-   - Manages two `SimpleTreeEnumerator` instances
+   - Manages the LTH and HTL enumerators
    - Returns synchronized tree pairs
-   - Converts simple nodes to decision trees with proper threshold modes
+   - Converts simple nodes to decision trees with the correct threshold direction
 
-2. **Bidirectional Worker** (`src/broccoli/bidirectional_worker.rs`)
-   - Main evaluation loop with parallel processing
-   - Threshold reasoning with cross-direction bounds updates
-   - Per-pair logging for debugging and verification
+2. **Bidirectional worker** (`src/broccoli/bidirectional_worker.rs`)
+   - Runs the main parallel evaluation loop
+   - Applies threshold reasoning with cross-direction bound updates
+   - Tracks per-direction evaluation counts
 
-3. **Bounds Narrowing System** (`src/broccoli/trees/simple_tree_from_template_enumerator.rs`)
-   - `convergence_lower_bounds` and `convergence_upper_bounds`
-   - Dynamic range narrowing based on findings
-   - Never loosens bounds (monotonic tightening)
+3. **Bounds narrowing system** (`src/broccoli/trees/simple_tree_from_template_enumerator.rs`)
+   - Maintains convergence lower and upper bounds
+   - Dynamically narrows the range based on findings
+   - Tightens bounds monotonically during the search
 
----
+## Repository Layout
 
-## 📖 Usage
+- [`src/`](src/) contains the Rust implementation.
+- [`src/broccoli/enumeration_direction.rs`](src/broccoli/enumeration_direction.rs) defines
+  the available enumeration modes.
+- [`src/broccoli/trees/`](src/broccoli/trees/) contains the decision-tree and enumerator
+  implementations.
+- [`src/broccoli/bidirectional_worker.rs`](src/broccoli/bidirectional_worker.rs) contains
+  the parallel bidirectional evaluation loop.
+- [`analyze_experiments.py`](analyze_experiments.py) analyzes standard experiment outputs.
+- [`analyze_parallel_experiments.py`](analyze_parallel_experiments.py) analyzes parallel
+  experiment outputs.
+- `experiments_scale_*.sh` scripts generate batches of experiment runs.
 
-### Basic Command Structure
+Generated experiment outputs, plots, executables, and Rust build artifacts are intentionally
+ignored by Git and may remain in a local working directory.
+
+## Installation
+
+This project is written in Rust and was developed from a Rust 1.77.0 codebase.
+
+Install Rust using the official guide:
 
 ```bash
-cargo run --release -- [OPTIONS]
+https://doc.rust-lang.org/book/ch01-01-installation.html
 ```
 
-### Common Options
+Build the project:
 
-| Option | Description | Default | Example |
-|--------|-------------|---------|---------|
-| `--env <ENV>` | Environment: `mc`, `cp`, or `pen` | Required | `--env mc` |
-| `--depth <N>` | Maximum tree depth | Required | `--depth 2` |
-| `--num-iters <N>` | Maximum iterations per evaluation | Required | `--num-iters 1000` |
-| `--enum-direction <DIR>` | Enumeration strategy | `low-to-high` | `--enum-direction htl` |
-| `--predicate-reasoning <0\|1>` | Enable threshold reasoning | `1` | `--predicate-reasoning 1` |
-| `--predicate-increment <VALS...>` | Threshold increments per feature | Auto | `--predicate-increment 0.1 0.014` |
-| `--initial-state-values <VALS...>` | Starting state | Auto | `--initial-state-values -0.5 0.0` |
-| `--num-nodes <N>` | Maximum tree nodes | Auto | `--num-nodes 7` |
+```bash
+cargo build --release
+```
 
-### Enumeration Direction Options
+The batch experiment scripts call `./broccoli.exe`, so on Windows or WSL you may want to
+copy or build the release binary under that name before running those scripts.
 
-| Value | Mode | Description |
-|-------|------|-------------|
-| `low-to-high`, `lth`, `low` | Low-to-High | Original mode (min→max) |
-| `high-to-low`, `htl`, `high` | High-to-Low | Reverse mode (max→min) |
-| `alternating`, `alt` | Alternating | Switches between LTH/HTL |
-| `parallel`, `par` | Parallel Bidirectional | Both directions simultaneously |
+## Usage
 
-### Example Commands
+Basic command shape:
 
-**Mountain Car - Standard LTH:**
+```bash
+cargo run --release -- \
+  --env <mc|cp|pen> \
+  --depth <N> \
+  --num-nodes <N> \
+  --num-iters <N> \
+  --predicate-increment <VALUES...> \
+  --initial-state-values <VALUES...> \
+  --enum-direction <MODE>
+```
+
+Common options:
+
+| Option | Description |
+| --- | --- |
+| `--env` | Environment: `mc`, `cp`, or `pen` |
+| `--depth` | Maximum decision-tree depth |
+| `--num-nodes` | Maximum number of tree nodes |
+| `--num-iters` | Maximum simulation iterations per evaluation |
+| `--predicate-increment` | Threshold increments per state feature |
+| `--initial-state-values` | Explicit initial state values |
+| `--predicate-reasoning` | Enable or disable pruning with `1`/`0` or `true`/`false` |
+| `--NeurIPS` | Pair `[seed] [num_initial_states]` for the original experiment setup |
+| `--enum-direction` | Enumeration strategy, defaulting to `low-to-high` |
+
+Enumeration modes:
+
+| Mode | Aliases | Description |
+| --- | --- | --- |
+| `low-to-high` | `lth`, `low` | Original ascending threshold enumeration |
+| `high-to-low` | `htl`, `high` | Descending threshold enumeration |
+| `alternating` | `alt` | Alternates between ascending and descending enumeration |
+| `parallel` | `par` | Runs bidirectional low-to-high/high-to-low exploration |
+
+Mountain Car example with the original low-to-high mode:
+
 ```bash
 cargo run --release -- \
   --env mc \
   --depth 2 \
+  --num-nodes 7 \
   --num-iters 1000 \
   --predicate-increment 0.1 0.014 \
   --initial-state-values -0.5 0.0 \
-  --predicate-reasoning 1
+  --predicate-reasoning 1 \
+  --enum-direction low-to-high
 ```
 
-**Mountain Car - HTL Mode:**
+The same setup with high-to-low enumeration:
+
 ```bash
 cargo run --release -- \
   --env mc \
   --depth 2 \
+  --num-nodes 7 \
   --num-iters 1000 \
   --predicate-increment 0.1 0.014 \
   --initial-state-values -0.5 0.0 \
-  --enum-direction high-to-low \
-  --predicate-reasoning 1
+  --predicate-reasoning 1 \
+  --enum-direction high-to-low
 ```
 
-**Mountain Car - Parallel Bidirectional:**
+Parallel bidirectional search:
+
 ```bash
 cargo run --release -- \
   --env mc \
   --depth 3 \
-  --num-iters 1000 \
-  --predicate-increment 0.1 0.014 \
+  --num-nodes 7 \
+  --num-iters 10000 \
+  --predicate-increment 0.18 0.014 \
   --initial-state-values -0.5 0.0 \
-  --enum-direction parallel \
-  --predicate-reasoning 1
-```
-
-**Cart-Pole - HTL with Multiple Starting States:**
-```bash
-cargo run --release -- \
-  --env cp \
-  --depth 2 \
-  --num-iters 100000 \
-  --predicate-increment 0.1 0.1 0.05 0.1 \
-  --initial-state-values -0.05 0.05 0.05 0.05 \
-  --enum-direction htl
-```
-
-**Pendulum - Parallel Search:**
-```bash
-cargo run --release -- \
-  --env pen \
-  --depth 2 \
-  --num-iters 100000 \
-  --predicate-increment 0.1 0.1 \
-  --initial-state-values 0.5 0.0 \
+  --predicate-reasoning 1 \
   --enum-direction parallel
 ```
 
----
+## Experiments
 
-## 🧪 Experiments
-
-### Running Experiment Scripts
-
-The repository includes shell scripts for batch experiments:
+The repository includes scripts for the original and extended experiment batches:
 
 ```bash
-# HTL experiments scaling predicates
-bash experiments_scale_predicates_htl.sh
-
-# Parallel experiments scaling predicates
-bash experiments_scale_predicates_parallel.sh
-
-# Standard experiments
 bash experiments_scale_predicates.sh
+bash experiments_scale_num_nodes.sh
+bash experiments_scale_predicates_htl.sh
+bash experiments_scale_predicates_parallel.sh
 ```
 
-### Environment-Specific Configurations
+These scripts write generated result files to the working directory. Result directories and
+statistics CSV files are ignored so they do not become part of the source repository.
 
-#### Mountain Car
-- **Initial States:** Position ∈ [-0.6, -0.4], Velocity = 0
-- **Feature Ranges:** 
-  - Position: [-0.6, 1.2], increment 0.1
-  - Velocity: [-0.07, 0.07], increment 0.014
-- **Example:**
-  ```bash
-  cargo run --release -- --env mc --depth 2 --num-iters 1000 \
-    --predicate-increment 0.1 0.014 --initial-state-values -0.5 0.0
-  ```
+## Analysis Tools
 
-#### Cart-Pole
-- **Initial States:** All four features ∈ [-0.05, 0.05]
-- **Termination:** Cart outside [-2.4, 2.4] OR angle outside [-0.2, 0.2]
-- **Example:**
-  ```bash
-  cargo run --release -- --env cp --depth 2 --num-iters 100000 \
-    --predicate-increment 0.1 0.1 0.05 0.1 --initial-state-values -0.05 0.05 0.05 0.05
-  ```
+Analyze standard experiment output:
 
-#### Pendulum
-- **Initial States:** Angle ∈ [-1.0, 1.0], Angular Velocity ∈ [-1.0, 1.0]
-- **Goal:** Both angle and velocity ∈ [-0.1, 0.1]
-- **Example:**
-  ```bash
-  cargo run --release -- --env pen --depth 2 --num-iters 100000 \
-    --predicate-increment 0.1 0.1 --initial-state-values 0.5 0.0
-  ```
-
----
-
-## 📊 Analysis Tools
-
-The repository includes Python scripts for analyzing experimental results.
-
-### 1. Standard HTL Experiments
-
-**Analyze HTL mode results:**
 ```bash
-python analyze_experiments.py exp_cp_htl --csv exp_cp_htl_stats.csv
 python analyze_experiments.py exp_mc_htl --csv exp_mc_htl_stats.csv
-python analyze_experiments.py exp_pen_htl --csv exp_pen_htl_stats.csv
 ```
 
-**Metrics tracked:**
-- Runtime (seconds)
-- Trees with unused nodes
-- Explicitly considered trees
-- Environment calls
-- Score
+Analyze parallel experiment output:
 
-### 2. Parallel Bidirectional Experiments
-
-**Analyze parallel mode results:**
 ```bash
-python analyze_parallel_experiments.py exp_cp_parallel --csv exp_cp_parallel_stats.csv
 python analyze_parallel_experiments.py exp_mc_parallel --csv exp_mc_parallel_stats.csv
-python analyze_parallel_experiments.py exp_pen_parallel --csv exp_pen_parallel_stats.csv
 ```
 
-**Metrics tracked:**
-- Runtime (seconds)
-- Tree pairs evaluated
-- LTH trees (Low-to-High)
-- HTL trees (High-to-Low)
-- Total trees evaluated
-- Explicitly considered trees
-- Environment calls
-- Score
+Both scripts use only the Python standard library and print grouped summary statistics to
+the console. With `--csv`, they also write a CSV file containing aggregate metrics.
 
-### Output Format
+## Attribution
 
-Both scripts provide:
-- **Console:** Formatted statistics grouped by predicate granularity and depth
-- **CSV:** Detailed statistics (mean, median, std dev, min, max) for further analysis
+This extension was developed by Rowdey Goos and Maciej Lodzinski for the seminar
+_Formal Methods for Learned Systems_, supervised by Anna Lukina.
 
-**Requirements:** Python 3.6+ (no external dependencies)
+The original Broccoli repository and method are by Emir Demirovic, Christian Schilling,
+and Anna Lukina. This repository keeps the original MIT license and should be understood
+as an extension of their work, not a replacement for it.
 
-For detailed documentation, see [`documentation/ANALYZE_SCRIPTS_README.md`](documentation/ANALYZE_SCRIPTS_README.md)
+## Citation
 
----
-
-## 👥 Contributors
-
-<table>
-  <tbody>
-    <tr>
-      <td align="center" valign="top" width="33.33%">
-        <a href="https://github.com/emirde">
-          <img src="https://avatars.githubusercontent.com/u/18117380?v=4?s=100" width="100px;" alt="Emir Demirović"/>
-          <br />
-          <b>Emir Demirović</b>
-        </a>
-      </td>
-      <td align="center" valign="top" width="33.33%">
-        <a href="https://github.com/schillic">
-          <img src="https://avatars.githubusercontent.com/u/9656686?v=4?s=100" width="100px;" alt="Christian Schilling"/>
-          <br />
-          <b>Christian Schilling</b>
-        </a>
-      </td>
-      <td align="center" valign="top" width="33.33%">
-        <a href="https://github.com/AnnaLukina">
-          <img src="https://avatars.githubusercontent.com/u/17516017?v=4?s=100" width="100px;" alt="Anna Lukina"/>
-          <br />
-          <b>Anna Lukina</b>
-        </a>
-      </td>
-    </tr>
-  </tbody>
-</table>
-
----
-
-## 📄 License
-
-See [`LICENSE`](LICENSE) file for details.
-
----
-
-## 🔬 Citation
-
-If you use this code in your research, please cite:
+If you use the original Broccoli implementation or method, please cite:
 
 ```bibtex
 @inproceedings{demirovic2024broccoli,
   title={In Search of Trees: Decision-Tree Policy Synthesis for Black-Box Systems via Search},
-  author={Demirović, Emir and Schilling, Christian and Lukina, Anna},
+  author={Demirovic, Emir and Schilling, Christian and Lukina, Anna},
   booktitle={Proceedings of NeurIPS},
   year={2024}
 }
 ```
 
----
-
-## 🤝 Contributing
-
-Contributions are welcome! Please feel free to submit issues or pull requests.
-
----
-
-## 📞 Contact
-
-For questions or support, please open an issue on GitHub.
-
----
-
-**Made with 🥦 by the SUMI Lab**
+For license details, see [`LICENSE`](LICENSE).
